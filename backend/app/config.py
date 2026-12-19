@@ -24,6 +24,15 @@ def _database_url() -> str:
     return "sqlite:///./inspections.db"
 
 
+_DEV_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173"
+
+
+def _cors_origins() -> list[str]:
+    # Forgive common typos: spaces after commas and trailing slashes ("https://x.app/").
+    raw = os.getenv("CORS_ORIGINS", _DEV_ORIGINS)
+    return [o.strip().rstrip("/") for o in raw.split(",") if o.strip()]
+
+
 def _float(name: str, default: float) -> float:
     return float(os.getenv(name, default))
 
@@ -31,11 +40,12 @@ def _float(name: str, default: float) -> float:
 @dataclass
 class Settings:
     database_url: str = field(default_factory=lambda: _database_url())
-    cors_origins: list[str] = field(
-        default_factory=lambda: os.getenv(
-            "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173"
-        ).split(",")
-    )
+    # Frontend origins allowed to call the API, comma-separated. In production set it to
+    # the frontend's URL, e.g. CORS_ORIGINS=https://inspection-app.vercel.app
+    cors_origins: list[str] = field(default_factory=lambda: _cors_origins())
+    # Optional regex for extra origins, e.g. Vercel preview deployments:
+    # CORS_ORIGIN_REGEX=https://inspection-app-.*\.vercel\.app
+    cors_origin_regex: str | None = field(default_factory=lambda: os.getenv("CORS_ORIGIN_REGEX") or None)
     enable_debug_endpoints: bool = field(default_factory=lambda: os.getenv("ENABLE_DEBUG_ENDPOINTS", "1") == "1")
 
     # Chaos: probability that /sync fails BEFORE doing any work (simulated outage).

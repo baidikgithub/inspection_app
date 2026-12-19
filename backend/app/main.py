@@ -49,9 +49,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
+        allow_origin_regex=settings.cors_origin_regex,
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @app.get("/", include_in_schema=False)
+    def root() -> dict:
+        return {"service": "Field Inspection Sync API", "health": "/health", "docs": "/docs"}
 
     @app.get("/health")
     def health(db: Session = Depends(get_read_db)) -> dict:

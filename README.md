@@ -45,22 +45,25 @@ cd frontend; $env:INTEGRATION_API_URL="http://localhost:8000"; npm run test:e2e 
 
 ---
 
-### Deploy to Vercel (frontend + backend in one project)
+### Deploy to Vercel (backend and frontend as two projects)
 
-| Piece | How it runs on Vercel |
-|---|---|
-| React app | Built from `frontend/` by `@vercel/static-build` (`npm run build`), served from the CDN |
-| FastAPI | Python serverless function built from [backend/vercel_app.py](backend/vercel_app.py), which serves the backend under `/api`. Packages come from `backend/requirements.txt` |
-| Wiring | [vercel.json](vercel.json) `builds` both parts and `routes` `/api/*` to the function and everything else to the frontend. The production build calls `/api` on the same domain ([frontend/.env.production](frontend/.env.production)), so no CORS setup is needed |
+Both projects come from the same GitHub repo, each with its own **Root Directory**.
 
-1. Push the repo to GitHub, then on vercel.com choose **Add New… > Project** and import it. Leave **Root Directory** empty (the repo root). `vercel.json` defines the whole build, so the dashboard's build settings are ignored.
-2. Under **Settings > Environment Variables**, add `DATABASE_URL` with your Neon connection string. Optionally add `ENABLE_DEBUG_ENDPOINTS=0` to hide the demo endpoints in production.
-3. Deploy. Check `https://<your-app>.vercel.app/api/health`, which should return `{"status":"ok",…}`, then open the app.
+| Project | Root Directory | Config | Environment variables |
+|---|---|---|---|
+| Backend (FastAPI) | `backend` | [backend/vercel.json](backend/vercel.json) builds [backend/vercel_app.py](backend/vercel_app.py) as a Python function; packages from `backend/requirements.txt` | `DATABASE_URL` (Neon URL), `CORS_ORIGINS` (frontend URL); optional `CORS_ORIGIN_REGEX`, `ENABLE_DEBUG_ENDPOINTS=0` |
+| Frontend (React) | `frontend` | [frontend/vercel.json](frontend/vercel.json): Vite build to `dist` | `VITE_API_URL` (backend URL) |
+
+1. **Backend:** import the repo on vercel.com, set Root Directory to `backend` and Framework Preset to **Other**, add `DATABASE_URL`, and deploy. Check `https://<backend>.vercel.app/health`.
+2. **Frontend:** import the same repo again as a second project, set Root Directory to `frontend` (the Vite preset is detected), add `VITE_API_URL=https://<backend>.vercel.app`, and deploy.
+3. **Connect them:** in the backend project, add `CORS_ORIGINS=https://<frontend>.vercel.app` and redeploy the backend.
 
 Notes:
-- The function runs in `iad1` (US East), close to the Neon database in `us-east-2`, so database round trips are much faster than from a laptop.
-- `backend/.env` is excluded by both `.gitignore` and `.vercelignore`, so the database password is never uploaded. It lives only in Vercel's environment variables.
-- Server-side demo switches (outage, lost responses) are kept in memory **per serverless instance**, so on Vercel they may apply only to some requests. *Simulate offline* runs on the device and always works.
+- The frontend build stops with a clear error if `VITE_API_URL` is missing, so it never ships an app that calls `localhost`.
+- `CORS_ORIGINS` tolerates spaces and trailing slashes. To also allow preview deployments, set `CORS_ORIGIN_REGEX`, e.g. `https://inspection-app-.*\.vercel\.app`.
+- The backend function runs in `iad1` (US East), close to Neon in `us-east-2`.
+- `.env` files are git-ignored and listed in `.vercelignore`, so secrets live only in Vercel's environment variables.
+- Server-side demo switches (outage, lost responses) are kept in memory per serverless instance, so on Vercel they may apply only to some requests. *Simulate offline* runs on the device and always works.
 
 ---
 

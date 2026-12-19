@@ -1,0 +1,11 @@
+# Never upload local secrets, environments or test files
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+.pytest_cache/
+tests/
+*.db
+*.db-shm
+*.db-wal

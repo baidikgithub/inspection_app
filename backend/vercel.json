@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["iad1"],
+  "builds": [
+    { "src": "vercel_app.py", "use": "@vercel/python" }
+  ],
+  "routes": [
+    { "src": "/(.*)", "dest": "/vercel_app.py", "headers": { "Cache-Control": "no-store" } }
+  ]
+}

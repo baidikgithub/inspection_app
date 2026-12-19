@@ -30,7 +30,9 @@ export interface ChaosSettings {
   delay_ms: number;
 }
 
-export const API_URL: string = (import.meta.env?.VITE_API_URL as string | undefined) ?? 'http://localhost:8000';
+// Set VITE_API_URL to the backend's URL (e.g. https://inspection-api.vercel.app).
+// Falls back to the local dev server.
+export const API_URL: string = ((import.meta.env?.VITE_API_URL as string | undefined) ?? 'http://localhost:8000').replace(/\/+$/, '');
 
 async function request<T>(
   url: string,
