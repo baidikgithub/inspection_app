@@ -49,11 +49,11 @@ cd frontend; $env:INTEGRATION_API_URL="http://localhost:8000"; npm run test:e2e 
 
 | Piece | How it runs on Vercel |
 |---|---|
-| React app | Built from `frontend/` (`npm run build`), served from the CDN |
-| FastAPI | Python serverless function [api/index.py](api/index.py), which mounts the backend at `/api` |
-| Wiring | [vercel.json](vercel.json) rewrites `/api/*` to the function. The production build calls `/api` on the same domain ([frontend/.env.production](frontend/.env.production)), so no CORS setup is needed |
+| React app | Built from `frontend/` by `@vercel/static-build` (`npm run build`), served from the CDN |
+| FastAPI | Python serverless function built from [backend/vercel_app.py](backend/vercel_app.py), which serves the backend under `/api`. Packages come from `backend/requirements.txt` |
+| Wiring | [vercel.json](vercel.json) `builds` both parts and `routes` `/api/*` to the function and everything else to the frontend. The production build calls `/api` on the same domain ([frontend/.env.production](frontend/.env.production)), so no CORS setup is needed |
 
-1. Push the repo to GitHub, then on vercel.com choose **Add New… > Project** and import it. Leave **Root Directory** as the repo root; `vercel.json` sets the build.
+1. Push the repo to GitHub, then on vercel.com choose **Add New… > Project** and import it. Leave **Root Directory** empty (the repo root). `vercel.json` defines the whole build, so the dashboard's build settings are ignored.
 2. Under **Settings > Environment Variables**, add `DATABASE_URL` with your Neon connection string. Optionally add `ENABLE_DEBUG_ENDPOINTS=0` to hide the demo endpoints in production.
 3. Deploy. Check `https://<your-app>.vercel.app/api/health`, which should return `{"status":"ok",…}`, then open the app.
 
