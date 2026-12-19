@@ -1,0 +1,11 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+sqlalchemy>=2.0
+pydantic>=2.7
+python-dotenv>=1.0
+# PostgreSQL drivers: psycopg2 is used when it loads; pure-Python pg8000 is the
+# fallback for machines whose security policy blocks compiled modules.
+psycopg2-binary>=2.9
+pg8000>=1.31
+pytest>=8.0
+httpx>=0.27
