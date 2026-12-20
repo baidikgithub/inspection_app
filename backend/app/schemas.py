@@ -45,6 +45,7 @@ class InspectionOut(BaseModel):
     seq: int
     updated_at: str
     updated_by: str
+    updated_by_name: str = ""
 
 
 class SyncOp(BaseModel):
@@ -58,7 +59,8 @@ class SyncOp(BaseModel):
 
 
 class SyncRequest(BaseModel):
-    client_id: Id
+    client_id: Id = Field(description="Stable per-device ID. Recorded as updated_by.")
+    user_name: Inspector = Field(default="", description="Inspector's display name on this device (no login). Recorded as updated_by_name.")
     last_pulled_seq: int = Field(default=0, ge=0)
     ops: list[SyncOp] = Field(default_factory=list, max_length=200)
 

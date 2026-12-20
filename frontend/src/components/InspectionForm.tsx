@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useUserName } from '../identity';
 import { SYNC_BADGES } from '../sync/messages';
 import { STATUS_LABELS, type InspectionFields, type InspectionStatus, type LocalInspection } from '../types';
 import { ConflictPanel } from './ConflictPanel';
@@ -14,7 +15,6 @@ interface Props {
   onUseServer: () => Promise<unknown>;
   onRetry: () => Promise<unknown>;
   onDiscard: () => Promise<unknown>;
-  onOfficeEdit?: () => Promise<unknown>;
   onClose: () => void;
   /** Panel title (defaults depend on create/edit). */
   title?: string;
@@ -24,15 +24,23 @@ interface Props {
 
 export function InspectionForm(p: Props) {
   const { record } = p;
-  const [form, setForm] = useState<InspectionFields>(EMPTY);
+  const userName = useUserName();
+  // New inspections start with the inspector's name from this device.
+  const blank = (): InspectionFields => ({ ...EMPTY, inspector: userName });
+  const [form, setForm] = useState<InspectionFields>(() => (record ? EMPTY : blank()));
   const [error, setError] = useState<string | null>(null);
   const siteRef = useRef<HTMLInputElement>(null);
 
   // Reload the form when another record is selected, or when sync updates this one.
   useEffect(() => {
-    setForm(record ? { site_name: record.site_name, inspector: record.inspector, status: record.status, notes: record.notes } : EMPTY);
+    setForm(record ? { site_name: record.site_name, inspector: record.inspector, status: record.status, notes: record.notes } : blank());
     setError(null);
   }, [record?.id, record?.version, record?.sync_state]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Fill in the name once it is set (e.g. right after the welcome prompt), unless the user typed one.
+  useEffect(() => {
+    if (!record) setForm((f) => (f.inspector ? f : { ...f, inspector: userName }));
+  }, [userName, record]);
 
   const set = <K extends keyof InspectionFields>(k: K, v: InspectionFields[K]) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -45,7 +53,7 @@ export function InspectionForm(p: Props) {
     const saved = await p.onSave({ ...form, site_name: form.site_name.trim(), inspector: form.inspector.trim() });
     if (saved && !record) {
       // New inspection saved: clear the form for the next one.
-      setForm(EMPTY);
+      setForm(blank());
       setError(null);
       siteRef.current?.focus();
     }
@@ -142,7 +150,7 @@ export function InspectionForm(p: Props) {
                 type="button"
                 className="btn"
                 onClick={() => {
-                  setForm(EMPTY);
+                  setForm(blank());
                   setError(null);
                   siteRef.current?.focus();
                 }}
@@ -157,16 +165,6 @@ export function InspectionForm(p: Props) {
         </form>
       </div>
 
-      {record && (
-        <div className="panel__foot">
-          <span>Server version: {record.version === 0 ? 'not on the server yet' : `v${record.version}`}</span>
-          {p.onOfficeEdit && record.version > 0 && (
-            <button className="linklike" onClick={() => void p.onOfficeEdit!()} title="Demo: change this record on the server as if a colleague did">
-              Simulate an office edit
-            </button>
-          )}
-        </div>
-      )}
     </section>
   );
 }

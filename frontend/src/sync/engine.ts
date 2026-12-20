@@ -33,6 +33,8 @@ export interface EngineOptions {
   db: InspectionDB;
   api: SyncApi;
   clientId: string;
+  /** Inspector name sent with each sync for attribution (read on every request, so changes apply at once). */
+  getUserName?: () => string;
   batchSize?: number;
   pollIntervalMs?: number;
   now?: () => number;
@@ -46,6 +48,7 @@ export class SyncEngine {
   private db: InspectionDB;
   private api: SyncApi;
   private clientId: string;
+  private getUserName: () => string;
   private batchSize: number;
   private pollIntervalMs: number;
   private now: () => number;
@@ -65,6 +68,7 @@ export class SyncEngine {
     this.db = opts.db;
     this.api = opts.api;
     this.clientId = opts.clientId;
+    this.getUserName = opts.getUserName ?? (() => '');
     this.batchSize = opts.batchSize ?? 25;
     this.pollIntervalMs = opts.pollIntervalMs ?? 30_000;
     this.now = opts.now ?? Date.now;
@@ -210,6 +214,7 @@ export class SyncEngine {
         try {
           res = await this.api.sync({
             client_id: this.clientId,
+            user_name: this.getUserName(),
             last_pulled_seq: cursor,
             ops: batch.map(({ op_id, type, entity_id, base_version, payload }) => ({ op_id, type, entity_id, base_version, payload })),
           });

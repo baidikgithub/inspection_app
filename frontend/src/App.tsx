@@ -3,20 +3,31 @@ import { useEffect, useState } from 'react';
 import { AppFooter } from './components/AppFooter';
 import { AppHeader } from './components/AppHeader';
 import { DevPanel } from './components/DevPanel';
+import { NameDialog } from './components/NameDialog';
 import { Sidebar } from './components/Sidebar';
+import { SplashScreen } from './components/SplashScreen';
 import { StatusBanner } from './components/StatusBanner';
 import { db } from './db';
 import { useRoute } from './hooks/useRoute';
 import { useSyncStatus } from './hooks/useSync';
+import { getUserName } from './identity';
 import { CreateInspectionPage } from './pages/CreateInspectionPage';
 import { InspectionsPage } from './pages/InspectionsPage';
 import { engine } from './sync/instance';
+
+const WELCOMED_KEY = 'inspections.welcomed';
 
 export default function App() {
   const status = useSyncStatus();
   const [route, navigate] = useRoute();
   const [toast, setToast] = useState<string | null>(null);
   const [demoOpen, setDemoOpen] = useState(false);
+  // Loading screen on every launch; the app starts and syncs underneath it.
+  const [splash, setSplash] = useState(true);
+  // Ask for the inspector's name once, on first launch (no login).
+  const [nameDialog, setNameDialog] = useState<'welcome' | 'edit' | null>(() =>
+    !getUserName() && !localStorage.getItem(WELCOMED_KEY) ? 'welcome' : null,
+  );
 
   const items = useLiveQuery(() => db.inspections.orderBy('updated_at').reverse().filter((i) => !i.deleted).toArray(), []) ?? [];
 
@@ -47,13 +58,13 @@ export default function App() {
   };
 
   return (
-    <div className="app">
+    <div className={`app ${splash ? 'app--behind-splash' : 'app--revealed'}`}>
       <AppHeader />
       <StatusBanner />
 
       <div className="shell">
         <Sidebar route={route} total={items.length} onNavigate={(r) => navigate(r)} />
-        <main className="main">
+        <main className="main" key={route.page}>
           {route.page === 'new' ? (
             <CreateInspectionPage offline={offline} run={run} />
           ) : (
@@ -62,8 +73,18 @@ export default function App() {
         </main>
       </div>
 
-      <AppFooter demoOpen={demoOpen} onToggleDemo={() => setDemoOpen((v) => !v)} />
+      <AppFooter demoOpen={demoOpen} onToggleDemo={() => setDemoOpen((v) => !v)} onEditName={() => setNameDialog('edit')} />
       {demoOpen && <DevPanel onClose={() => setDemoOpen(false)} />}
+      {splash && <SplashScreen onDone={() => setSplash(false)} />}
+      {!splash && nameDialog && (
+        <NameDialog
+          welcome={nameDialog === 'welcome'}
+          onClose={() => {
+            localStorage.setItem(WELCOMED_KEY, '1');
+            setNameDialog(null);
+          }}
+        />
+      )}
       {toast && (
         <div className="toast" role="alert">
           {toast}

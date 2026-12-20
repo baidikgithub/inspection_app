@@ -26,7 +26,7 @@ export class FakeServer implements SyncApi {
   /** Someone else edits a record on the server. */
   externalEdit(id: string, changes: Partial<InspectionFields> & { deleted?: boolean }) {
     const r = this.records.get(id)!;
-    this.records.set(id, { ...r, ...changes, version: r.version + 1, seq: ++this.seq, updated_by: 'office' });
+    this.records.set(id, { ...r, ...changes, version: r.version + 1, seq: ++this.seq, updated_by: 'office', updated_by_name: 'Office' });
   }
 
   async sync(req: SyncRequest): Promise<SyncResponse> {
@@ -41,7 +41,7 @@ export class FakeServer implements SyncApi {
     const results = req.ops.map((op) => {
       const prior = this.processed.get(op.op_id);
       if (prior) return { ...prior, replayed: true };
-      const result = this.apply(req.client_id, op);
+      const result = this.apply(req.client_id, req.user_name ?? '', op);
       this.processed.set(op.op_id, result);
       return result;
     });
@@ -52,7 +52,7 @@ export class FakeServer implements SyncApi {
     return structuredClone(response);
   }
 
-  private apply(clientId: string, op: SyncRequest['ops'][number]): OpResult {
+  private apply(clientId: string, userName: string, op: SyncRequest['ops'][number]): OpResult {
     const rec = this.records.get(op.entity_id);
     const res = (status: OpResult['status'], message: string | null, r?: ServerInspection): OpResult => ({
       op_id: op.op_id,
@@ -76,6 +76,7 @@ export class FakeServer implements SyncApi {
         seq: ++this.seq,
         updated_at: new Date().toISOString(),
         updated_by: clientId,
+        updated_by_name: userName,
       };
       this.records.set(created.id, created);
       return res('applied', null, created);
@@ -91,6 +92,7 @@ export class FakeServer implements SyncApi {
       version: rec.version + 1,
       seq: ++this.seq,
       updated_by: clientId,
+      updated_by_name: userName,
     };
     this.records.set(next.id, next);
     return res('applied', null, next);

@@ -36,8 +36,8 @@ To try the full offline experience, including reopening the app with no network,
 **Tests**
 
 ```bash
-cd backend  && python -m pytest -q          # 20 tests (in-memory SQLite, never touches your real database)
-cd frontend && npm test           # 29 tests (in-memory fake API)
+cd backend  && python -m pytest -q          # 24 tests (in-memory SQLite, never touches your real database)
+cd frontend && npm test           # 33 tests (in-memory fake API)
 
 # End-to-end: real sync engine -> running backend -> real database (cleans up after itself)
 cd frontend; $env:INTEGRATION_API_URL="http://localhost:8000"; npm run test:e2e   # 3 tests (PowerShell)
@@ -67,7 +67,22 @@ Notes:
 
 ---
 
-## 2. Architecture
+## 2. Identity: no login, on purpose
+
+The brief is about offline storage, sync, conflicts and retries, so the app does **not** have accounts, passwords or roles. Every change still says who made it:
+
+- **Device ID**: a random `device-xxxxxxxx`, created once and kept in `localStorage`. Sent as `client_id` with every sync and stored as `updated_by`.
+- **Inspector name**: asked for on first launch ("Not now" allowed) and editable any time from **Inspector: …** in the footer. Sent as `user_name` and stored as `updated_by_name`. New inspections fill in the *Inspector* field from it.
+
+Conflict screens use both, for example *"Changed by Asha · device 3f2a9c1e"*. Files: [frontend/src/identity.ts](frontend/src/identity.ts), [frontend/src/components/NameDialog.tsx](frontend/src/components/NameDialog.tsx), `SyncRequest.user_name` in [backend/app/schemas.py](backend/app/schemas.py).
+
+Existing databases get the new `updated_by_name` column automatically on start-up (a guarded `ALTER TABLE` in [backend/app/db.py](backend/app/db.py)).
+
+Real authentication (and roles such as inspector/supervisor) is listed under *What I would add next*. Offline sign-in is a hard problem of its own, so it is out of scope here.
+
+---
+
+## 3. Architecture
 
 ```
 ┌──────────────────────── Browser (React) ───────────────────────┐
@@ -103,17 +118,19 @@ Notes:
 | User-facing messages | [frontend/src/sync/messages.ts](frontend/src/sync/messages.ts) |
 | Offline/online banner | [frontend/src/components/StatusBanner.tsx](frontend/src/components/StatusBanner.tsx) |
 | Conflict UI | [frontend/src/components/ConflictPanel.tsx](frontend/src/components/ConflictPanel.tsx) |
+| Device ID + inspector name | [frontend/src/identity.ts](frontend/src/identity.ts), [frontend/src/components/NameDialog.tsx](frontend/src/components/NameDialog.tsx) |
 | Sync endpoint | [backend/app/main.py](backend/app/main.py), [backend/app/sync.py](backend/app/sync.py) |
 | Data model | [backend/app/models.py](backend/app/models.py) |
 
 ---
 
-## 3. Sync protocol
+## 4. Sync protocol
 
 ```http
 POST /sync
 {
   "client_id": "device-3f2a9c1e",
+  "user_name": "Asha",
   "last_pulled_seq": 41,
   "ops": [
     { "op_id": "6a1f…", "type": "update", "entity_id": "c0ffee…",
@@ -137,7 +154,7 @@ One endpoint handles both push and pull, so a device that has been offline catch
 
 ---
 
-## 4. Design decisions
+## 5. Design decisions
 
 ### Idempotency: retries can never double-apply
 Each queued change gets a UUID `op_id` when it is created. The server writes the change and a row in `processed_ops` (holding the full result) **in the same transaction**. If the same `op_id` arrives again, the stored result is returned with `replayed: true` and nothing is applied. This covers the hardest case: **the server saved the change but the response was lost**. The client retries, and the server recognises the op.
@@ -192,45 +209,47 @@ Every state has a plain-language message that says what happened, whether the wo
 
 ---
 
-## 5. Demo script (about 3 minutes)
+## 6. Demo script (about 3 minutes)
 
 Open **Demo controls** at the bottom of the page.
 
 1. **Offline mode.** Tick *Simulate offline* (or turn off the network in DevTools). Create two inspections and edit one. The banner turns grey, each row shows *Waiting to sync*, and the toasts say the work is saved on the device. Reload the page: the data is still there.
 2. **Reconnect.** Untick it. The banner shows *Syncing…*, then *All changes synced*.
 3. **Retry with backoff.** Tick *Server outage* and edit a record. The banner counts down to the next retry with growing delays. Untick it and the change goes through.
-4. **Idempotency.** Tick *Lost responses* and make several edits. The server saves each one, but half the replies are dropped. The client retries, and the version in the details panel increases by exactly one per edit, never twice.
-5. **Conflict.** Open a synced record and click *Simulate an office edit*, then change the notes and save. The record shows *Needs review* with a side-by-side comparison. Choose *Keep mine* or *Use server's version*.
+4. **Idempotency.** Tick *Lost responses* and make several edits. The server saves each one, but half the replies are dropped. The client retries, and the record's `version` (see `GET /inspections/<id>`) increases by exactly one per edit, never twice.
+5. **Conflict.** Tick *Simulate offline*, open a synced record, change the notes and save. Then call `POST /debug/inspections/<id>/office-edit` (for example from the API docs at `/docs`), and untick *Simulate offline*. The record shows *Needs review*: "changed by Office (demo)", with a side-by-side comparison. Choose *Keep mine* or *Use server's version*.
 
 The same switches are available as environment variables for the backend: `CHAOS_FAIL_RATE`, `CHAOS_LOSE_RESPONSE_RATE`, `CHAOS_DELAY_MS`. Debug endpoints are on by default for the demo. Turn them off in production with `ENABLE_DEBUG_ENDPOINTS=0`.
 
 ---
 
-## 6. Tests
+## 7. Tests
 
-**Backend: [backend/tests/test_sync.py](backend/tests/test_sync.py)** (20 tests)
+**Backend: [backend/tests/test_sync.py](backend/tests/test_sync.py)** (24 tests)
 - The same `op_id` is applied once: replayed inside a batch, across requests, and for updates (no double version bump)
 - A stale `base_version` returns a conflict with the server copy, and the losing write is not applied
 - Resolving by rebasing on the server version; update after a delete; create with an existing id
 - An invalid payload is rejected while the rest of the batch still applies; missing record; missing `base_version`
 - Incremental pull by cursor, including tombstones
 - **Retries:** after an outage the change applies once; **after a lost response the retry is replayed, not applied again**; repeating a batch 4 times gives the same end state
+- **Attribution:** device ID and inspector name are stored on each change and shown in conflicts; the name is optional and length-checked; an existing database gets the new column on start-up
 
-**Frontend: [frontend/src/sync/engine.test.ts](frontend/src/sync/engine.test.ts)** (20 tests, against an in-memory fake of the API with failure injection)
+**Frontend: [frontend/src/sync/engine.test.ts](frontend/src/sync/engine.test.ts)** (22 tests, against an in-memory fake of the API with failure injection)
 - Offline: saves locally without calling the server; syncs when the connection returns; merges offline edits; a create deleted before sending is dropped
 - **Retries:** a network error keeps the op queued and schedules a backoff; delays grow on each consecutive failure; **retries reuse the same op_id**; a lost response is not applied twice; new edits are never merged into an op that may already have reached the server; 4xx is permanent and no longer retried; ops stuck in `sending` are re-sent at startup
 - Ordering: an edit made mid-request moves to the new version (no false conflict); one op per record per request
 - Conflicts: the record is flagged and both versions are kept; a conflicted op is not re-sent; *Keep mine*, *Use server*, and keep-mine after a server delete
 - Pull: records from other devices arrive and deletions apply; pulled data never overwrites unsynced local edits
+- Attribution: each sync sends the device ID and inspector name; conflicts carry the name of whoever changed the record
 
 Plus [backoff.test.ts](frontend/src/sync/backoff.test.ts) and [messages.test.ts](frontend/src/sync/messages.test.ts).
 
 ---
 
-## 7. What I would add next
+## 8. What I would add next
 - Field-level automatic merge, where the user only chooses when the *same* field changed on both sides
 - Photo attachments: upload blobs separately with resumable uploads, and keep only their references in the op
-- Authentication, with `client_id` tied to the user and device; pruning old `processed_ops` rows (for example after 30 days)
+- Authentication and roles (inspector / supervisor), with `client_id` tied to the user and device (today identity is a self-declared name plus device ID, see section 2); pruning old `processed_ops` rows (for example after 30 days)
 - Background Sync API, so changes sync even after the tab is closed (where supported)
 - Postgres instead of SQLite for multi-instance deployment (the `seq` counter would become a sequence)
 

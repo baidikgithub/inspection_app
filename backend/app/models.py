@@ -36,7 +36,10 @@ class Inspection(Base):
     # Global change cursor for incremental pulls.
     seq: Mapped[int] = mapped_column(Integer, index=True)
     updated_at: Mapped[str] = mapped_column(String(40), default=now_iso)
+    # Who made the last change: the device's client_id plus the inspector's display name.
+    # There is no login; the name is self-declared on the device and used for attribution only.
     updated_by: Mapped[str] = mapped_column(String(64), default="")
+    updated_by_name: Mapped[str] = mapped_column(String(100), default="", server_default="")
 
 
 class ProcessedOp(Base):

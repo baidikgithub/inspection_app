@@ -3,6 +3,6 @@
   "short_name": "Inspections",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f4f6f9",
-  "theme_color": "#1d3557"
+  "background_color": "#f3faf5",
+  "theme_color": "#e8fbef"
 }

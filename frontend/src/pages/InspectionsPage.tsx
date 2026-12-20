@@ -1,11 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 import { InspectionForm } from '../components/InspectionForm';
 import { InspectionList } from '../components/InspectionList';
+import { Modal } from '../components/Modal';
 import { StatsBar } from '../components/StatsBar';
 import { db } from '../db';
 import type { Route } from '../hooks/useRoute';
-import { api } from '../sync/instance';
 import * as repo from '../sync/repository';
 import type { LocalInspection } from '../types';
 
@@ -19,10 +19,10 @@ interface Props {
   navigate: (route: Route, opts?: { replace?: boolean }) => void;
 }
 
-/** Page 1: list of inspections, with the selected one open for editing. */
+/** Page 1: list of inspections. Clicking one opens it for editing in a modal (#/inspections/<id>). */
 export function InspectionsPage({ items, selectedId, offline, run, navigate }: Props) {
   const selected = useLiveQuery(() => (selectedId ? db.inspections.get(selectedId) : undefined), [selectedId]);
-  const close = () => navigate({ page: 'inspections', id: null });
+  const close = useCallback(() => navigate({ page: 'inspections', id: null }), [navigate]);
   const id = selectedId ?? '';
 
   // A record can disappear (deleted here or on the server, or a stale link): close it.
@@ -40,17 +40,22 @@ export function InspectionsPage({ items, selectedId, offline, run, navigate }: P
       <div className="page-head">
         <div>
           <h1>Inspections</h1>
-          <p>All site inspections on this device. Changes sync automatically when you're online.</p>
         </div>
       </div>
       <StatsBar items={items} />
-      <div className="layout">
+      <div className="layout layout--single">
         <InspectionList items={items} selectedId={selectedId} onSelect={(i) => navigate({ page: 'inspections', id: i })} />
+      </div>
 
-        {open ? (
+      {open && (
+        <Modal label={`Edit inspection: ${open.site_name}`} onClose={close} className="modal-frame--form">
           <InspectionForm
             record={open}
-            onSave={(fields) => run(() => repo.updateInspection(db, id, fields), offline ? "Saved on this device. It will sync when you're back online." : 'Saved. Syncing now…')}
+            onSave={async (fields) => {
+              const ok = await run(() => repo.updateInspection(db, id, fields), offline ? "Saved on this device. It will sync when you're back online." : 'Saved. Syncing now…');
+              if (ok) close();
+              return ok;
+            }}
             onDelete={() =>
               run(async () => {
                 await repo.deleteInspection(db, id);
@@ -61,20 +66,10 @@ export function InspectionsPage({ items, selectedId, offline, run, navigate }: P
             onUseServer={() => run(() => repo.resolveUseServer(db, id), "Using the server's version.")}
             onRetry={() => run(() => repo.retryFailed(db, id), 'Trying again…')}
             onDiscard={() => run(() => repo.discardLocalChanges(db, id), 'Your changes were discarded.')}
-            onOfficeEdit={
-              offline ? undefined : () => run(() => api.officeEdit(id), 'A colleague "edited" this on the server. Change it here and save to see a conflict.')
-            }
             onClose={close}
           />
-        ) : (
-          <section className="panel panel--placeholder">
-            <div className="placeholder">
-              <p className="placeholder__title">No inspection selected</p>
-              <p>Select an inspection from the list to view or edit it.</p>
-            </div>
-          </section>
-        )}
-      </div>
+        </Modal>
+      )}
     </>
   );
 }

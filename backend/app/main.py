@@ -128,7 +128,7 @@ def _add_debug_routes(app: FastAPI) -> None:
             raise HTTPException(404, "Inspection not found")
         rec.notes = (rec.notes + "\n" if rec.notes else "") + f"[Office review at {time.strftime('%H:%M:%S')}]"
         rec.version += 1
-        _stamp(db, rec, "office")
+        _stamp(db, rec, "office", "Office (demo)")
         db.commit()
         return to_out(rec)
 

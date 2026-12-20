@@ -14,7 +14,10 @@ export interface ServerInspection extends InspectionFields {
   version: number;
   seq: number;
   updated_at: string;
+  /** Device (client_id) that made the last change. */
   updated_by: string;
+  /** Inspector name that device declared (no login, attribution only). */
+  updated_by_name?: string;
 }
 
 export type SyncState = 'synced' | 'pending' | 'conflict' | 'error';
@@ -28,6 +31,7 @@ export interface LocalInspection extends InspectionFields {
   version: number;
   updated_at: string;
   updated_by?: string;
+  updated_by_name?: string;
   sync_state: SyncState;
   /** User-facing explanation for 'conflict' or 'error'. */
   sync_message?: string;
@@ -63,6 +67,8 @@ export interface SyncOpWire {
 
 export interface SyncRequest {
   client_id: string;
+  /** Inspector's display name on this device. */
+  user_name?: string;
   last_pulled_seq: number;
   ops: SyncOpWire[];
 }

@@ -1,3 +1,4 @@
+import { SiteIllustration } from '../components/Illustrations';
 import { InspectionForm } from '../components/InspectionForm';
 import { db } from '../db';
 import * as repo from '../sync/repository';
@@ -17,28 +18,32 @@ export function CreateInspectionPage({ offline, run }: Props) {
       <div className="page-head">
         <div>
           <h1>Create inspection</h1>
-          <p>Record a site inspection. It is saved on this device first and works offline too.</p>
         </div>
       </div>
 
       <div className="create">
-        <InspectionForm
-          record={null}
-          title="Inspection details"
-          showClose={false}
-          onSave={(fields) =>
-            run(
-              () => repo.createInspection(db, fields),
-              offline ? "Inspection saved on this device. It will sync when you're back online." : 'Inspection saved. Ready for the next one.',
-            )
-          }
-          onDelete={noop}
-          onKeepMine={noop}
-          onUseServer={noop}
-          onRetry={noop}
-          onDiscard={noop}
-          onClose={noop}
-        />
+        <div className="create__form">
+          <InspectionForm
+            record={null}
+            title="Inspection details"
+            showClose={false}
+            onSave={(fields) =>
+              run(
+                () => repo.createInspection(db, fields),
+                offline ? "Inspection saved on this device. It will sync when you're back online." : 'Inspection saved. Ready for the next one.',
+              )
+            }
+            onDelete={noop}
+            onKeepMine={noop}
+            onUseServer={noop}
+            onRetry={noop}
+            onDiscard={noop}
+            onClose={noop}
+          />
+        </div>
+        <aside className="create__art" aria-hidden>
+          <SiteIllustration />
+        </aside>
       </div>
     </>
   );

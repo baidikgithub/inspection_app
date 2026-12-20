@@ -1,3 +1,4 @@
+import { EmptyIllustration } from './Illustrations';
 import { useMemo, useState } from 'react';
 import { SYNC_BADGES, relativeTime } from '../sync/messages';
 import { STATUS_LABELS, type InspectionStatus, type LocalInspection } from '../types';
@@ -43,6 +44,7 @@ export function InspectionList({ items, selectedId, onSelect }: Props) {
 
       {items.length === 0 ? (
         <div className="empty">
+          <EmptyIllustration />
           <p className="empty__title">No inspections yet</p>
           <p>Inspections you create will appear here.</p>
         </div>
@@ -53,10 +55,10 @@ export function InspectionList({ items, selectedId, onSelect }: Props) {
         </div>
       ) : (
         <ul className="rows">
-          {visible.map((it) => {
+          {visible.map((it, i) => {
             const badge = SYNC_BADGES[it.sync_state];
             return (
-              <li key={it.id}>
+              <li key={it.id} className="rows__item" style={{ '--i': Math.min(i, 12) } as React.CSSProperties}>
                 <button className={`row ${it.id === selectedId ? 'is-selected' : ''}`} onClick={() => onSelect(it.id)}>
                   <span className={`row__bar row__bar--${it.status}`} aria-hidden />
                   <span className="row__main">

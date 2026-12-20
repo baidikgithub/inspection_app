@@ -1,7 +1,7 @@
 import os
 import ssl
 
-from sqlalchemy import create_engine, event, select
+from sqlalchemy import create_engine, event, inspect, select, text
 from sqlalchemy.engine import URL, Engine, make_url
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -100,8 +100,25 @@ def make_engines(url_str: str) -> tuple[Engine, Engine]:
     return write, read
 
 
+# Columns added after the first release. create_all() only creates missing tables,
+# so an existing database (e.g. on Neon) gets these with a plain ALTER TABLE.
+_ADDED_COLUMNS = {"inspections": {"updated_by_name": "VARCHAR(100) NOT NULL DEFAULT ''"}}
+
+
+def _add_missing_columns(engine: Engine) -> None:
+    insp = inspect(engine)
+    for table, columns in _ADDED_COLUMNS.items():
+        existing = {c["name"] for c in insp.get_columns(table)}
+        missing = {name: ddl for name, ddl in columns.items() if name not in existing}
+        if missing:
+            with engine.begin() as conn:
+                for name, ddl in missing.items():
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+
+
 def init_db(engine: Engine) -> sessionmaker[Session]:
     Base.metadata.create_all(engine)
+    _add_missing_columns(engine)
     session_factory = sessionmaker(bind=engine, expire_on_commit=False)
     with session_factory() as db:
         if db.scalar(select(SyncCounter).where(SyncCounter.id == 1)) is None:

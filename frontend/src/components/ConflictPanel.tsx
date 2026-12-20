@@ -1,3 +1,4 @@
+import { describeAuthor } from '../identity';
 import { STATUS_LABELS, type InspectionFields, type InspectionStatus, type LocalInspection } from '../types';
 
 const FIELDS: { key: keyof InspectionFields; label: string }[] = [
@@ -20,10 +21,11 @@ export function ConflictPanel({ record, onKeepMine, onUseServer }: Props) {
   const server = record.conflict_server;
   const serverGone = !server || server.deleted;
   const mineDeleted = record.deleted;
+  const who = server ? describeAuthor(server.updated_by_name, server.updated_by) : 'someone else';
 
   return (
     <div className="notice notice--warn">
-      <h3>This inspection was changed by someone else</h3>
+      <h3>This inspection was changed by {who}</h3>
       <p>{record.sync_message} Choose which version to keep. Nothing is lost until you decide.</p>
 
       {serverGone ? (
@@ -33,7 +35,7 @@ export function ConflictPanel({ record, onKeepMine, onUseServer }: Props) {
       ) : mineDeleted ? (
         <p>
           <strong>You deleted it on this device,</strong> but it was edited on the server
-          {server.updated_by ? ` by ${server.updated_by}` : ''}.
+          {` by ${who}`}.
         </p>
       ) : (
         <table className="diff">
@@ -41,7 +43,7 @@ export function ConflictPanel({ record, onKeepMine, onUseServer }: Props) {
             <tr>
               <th></th>
               <th>Your version</th>
-              <th>Server version{server.updated_by ? ` (${server.updated_by})` : ''}</th>
+              <th>Server version ({who})</th>
             </tr>
           </thead>
           <tbody>

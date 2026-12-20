@@ -75,10 +75,11 @@ def _friendly_validation_error(err: ValidationError) -> str:
     return "Invalid data - " + "; ".join(parts)
 
 
-def _stamp(db: Session, rec: Inspection, client_id: str) -> None:
+def _stamp(db: Session, rec: Inspection, client_id: str, user_name: str = "") -> None:
     rec.seq = next_seq(db)
     rec.updated_at = now_iso()
     rec.updated_by = client_id
+    rec.updated_by_name = user_name
 
 
 Outcome = tuple[str, str | None, Inspection | None, bool]  # (status, message, record, changed)
@@ -131,7 +132,7 @@ def _replay(stored: ProcessedOp) -> OpResult:
     return result
 
 
-def _process_ops(db: Session, client_id: str, ops: list[SyncOp]) -> list[OpResult]:
+def _process_ops(db: Session, client_id: str, ops: list[SyncOp], user_name: str = "") -> list[OpResult]:
     if not ops:
         return []
 
@@ -165,6 +166,7 @@ def _process_ops(db: Session, client_id: str, ops: list[SyncOp]) -> list[OpResul
             touched.append(rec)
             rec.updated_at = now
             rec.updated_by = client_id
+            rec.updated_by_name = user_name
         first_index[op.op_id] = len(outcomes)
         outcomes.append(("new", op, status, message, rec))
 
@@ -215,7 +217,7 @@ def process_sync(db: Session, req: SyncRequest, read_db: Session | None = None) 
     """Push the batch (one transaction on ``db``), then pull changes (on ``read_db`` if given)."""
     for attempt in range(3):
         try:
-            results = _process_ops(db, req.client_id, req.ops)
+            results = _process_ops(db, req.client_id, req.ops, req.user_name)
             break
         except IntegrityError:
             # A concurrent request committed one of these op_ids (or created the

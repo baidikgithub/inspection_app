@@ -279,3 +279,61 @@ def test_many_retries_of_same_batch_converge(client):
     for _ in range(4):
         sync(client, batch)
     assert sorted(r["id"] for r in client.get("/inspections").json()) == sorted(ids)
+
+
+# --- attribution (device ID + inspector name, no login) ---------------------
+
+
+def test_changes_record_device_and_inspector_name(client):
+    rid = str(uuid.uuid4())
+    r = client.post(
+        "/sync",
+        json={"client_id": "device-a", "user_name": "  Asha  ", "ops": [op("create", rid, {"site_name": "Bridge 9"})]},
+    ).json()
+    rec = r["results"][0]["server_record"]
+    assert rec["updated_by"] == "device-a"
+    assert rec["updated_by_name"] == "Asha"  # trimmed
+
+
+def test_conflict_tells_who_changed_it(client):
+    rid = str(uuid.uuid4())
+    client.post("/sync", json={"client_id": "device-a", "user_name": "Asha", "ops": [op("create", rid, {"site_name": "X"})]})
+    client.post(
+        "/sync",
+        json={"client_id": "device-a", "user_name": "Asha", "ops": [op("update", rid, {"notes": "a"}, base_version=1)]},
+    )
+    res = client.post(
+        "/sync",
+        json={"client_id": "device-b", "user_name": "Ola", "ops": [op("update", rid, {"notes": "b"}, base_version=1)]},
+    ).json()["results"][0]
+    assert res["status"] == "conflict"
+    assert res["server_record"]["updated_by_name"] == "Asha"
+    assert res["server_record"]["updated_by"] == "device-a"
+
+
+def test_user_name_is_optional_and_length_checked(client):
+    rec = create(client)
+    assert rec["updated_by_name"] == ""
+    r = client.post("/sync", json={"client_id": CLIENT, "user_name": "x" * 101, "ops": []})
+    assert r.status_code == 422
+
+
+def test_existing_database_gets_new_column(tmp_path):
+    """A database created before updated_by_name existed is upgraded on start-up."""
+    from sqlalchemy import create_engine, text
+
+    url = f"sqlite:///{tmp_path / 'old.db'}"
+    eng = create_engine(url)
+    with eng.begin() as c:
+        c.execute(text(
+            "CREATE TABLE inspections (id VARCHAR(64) PRIMARY KEY, site_name VARCHAR(200), inspector VARCHAR(100),"
+            " status VARCHAR(20), notes TEXT, deleted BOOLEAN, version INTEGER, seq INTEGER,"
+            " updated_at VARCHAR(40), updated_by VARCHAR(64))"
+        ))
+        c.execute(text("INSERT INTO inspections VALUES ('old-1','Old site','',  'pending','',0,1,1,'2026-01-01','dev')"))
+    eng.dispose()
+
+    c2 = TestClient(create_app(Settings(database_url=url)))
+    rows = c2.get("/inspections").json()
+    assert rows[0]["id"] == "old-1"
+    assert rows[0]["updated_by_name"] == ""

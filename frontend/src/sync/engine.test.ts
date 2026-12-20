@@ -26,6 +26,7 @@ beforeEach(async () => {
     now: () => NOW,
     random: () => 0, // smallest jitter, so backoff delays are predictable
     isBrowserOnline: () => online,
+    getUserName: () => 'Asha',
   });
 });
 
@@ -303,5 +304,29 @@ describe('pulling changes', () => {
     server.externalEdit(id, { notes: 'server text' });
     await engine.syncNow();
     expect((await db.inspections.get(id))?.notes).toBe('local draft');
+  });
+});
+
+describe('attribution (no login)', () => {
+  it('sends the device ID and inspector name, and keeps who changed a record', async () => {
+    const seen: { client_id: string; user_name?: string }[] = [];
+    server.onRequest = (req) => void seen.push({ client_id: req.client_id, user_name: req.user_name });
+    const id = await repo.createInspection(db, SITE);
+    await engine.syncNow();
+    expect(seen[0]).toEqual({ client_id: 'device-test', user_name: 'Asha' });
+    const rec = await db.inspections.get(id);
+    expect(rec?.updated_by).toBe('device-test');
+    expect(rec?.updated_by_name).toBe('Asha');
+  });
+
+  it('a conflict shows the name of whoever changed it on the server', async () => {
+    const id = await repo.createInspection(db, SITE);
+    await engine.syncNow();
+    server.externalEdit(id, { notes: 'office note' });
+    await repo.updateInspection(db, id, { notes: 'field note' });
+    await engine.syncNow();
+    const rec = await db.inspections.get(id);
+    expect(rec?.sync_state).toBe('conflict');
+    expect(rec?.conflict_server?.updated_by_name).toBe('Office');
   });
 });

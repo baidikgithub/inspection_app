@@ -24,6 +24,7 @@ export function fromServer(s: ServerInspection): LocalInspection {
     version: s.version,
     updated_at: s.updated_at,
     updated_by: s.updated_by,
+    updated_by_name: s.updated_by_name ?? '',
     sync_state: 'synced',
   };
 }
